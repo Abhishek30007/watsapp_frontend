@@ -1,22 +1,25 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-import { RefreshCw, RotateCcw, Inbox, CheckCircle, AlertCircle, Clock, Trash2, MessageCircle } from 'lucide-react';
+import { RefreshCw, RotateCcw, Inbox, CheckCircle, CheckCheck, Eye, AlertCircle, Clock, Trash2, MessageCircle } from 'lucide-react';
 import { API_BASE } from '../config';
 
 const STATUS_META = {
-  Sent:    { label: 'Sent',    icon: CheckCircle, bg: 'rgba(16,185,129,0.12)', border: 'rgba(16,185,129,0.3)', color: '#34d399' },
-  Failed:  { label: 'Failed',  icon: AlertCircle, bg: 'rgba(244,63,94,0.12)',   border: 'rgba(244,63,94,0.3)',   color: '#f87171' },
-  Pending: { label: 'Pending', icon: Clock,       bg: 'rgba(245,158,11,0.12)',  border: 'rgba(245,158,11,0.3)',  color: '#fbbf24' },
+  Sent:      { label: 'Sent',      icon: CheckCircle, bg: 'rgba(16,185,129,0.12)', border: 'rgba(16,185,129,0.3)', color: '#34d399' },
+  Delivered: { label: 'Delivered', icon: CheckCheck,  bg: 'rgba(6,182,212,0.12)',  border: 'rgba(6,182,212,0.3)',  color: '#22d3ee' },
+  Read:      { label: 'Read',      icon: Eye,         bg: 'rgba(59,130,246,0.12)', border: 'rgba(59,130,246,0.3)', color: '#60a5fa' },
+  Failed:    { label: 'Failed',    icon: AlertCircle, bg: 'rgba(244,63,94,0.12)',  border: 'rgba(244,63,94,0.3)',  color: '#f87171' },
+  Pending:   { label: 'Pending',   icon: Clock,       bg: 'rgba(245,158,11,0.12)', border: 'rgba(245,158,11,0.3)', color: '#fbbf24' },
 };
 
 export default function HistoryLogs({ addToast }) {
   const [logs, setLogs]           = useState([]);
   const [total, setTotal]         = useState(0);
   const [loading, setLoading]     = useState(true);
-  const [filter, setFilter]       = useState('All');   // All | Sent | Failed | Pending
-  const [channel, setChannel]     = useState('All');   // All | SMS | Email | Voice
+  const [filter, setFilter]       = useState('All');   // All | Sent | Delivered | Read | Failed | Pending
+  const [channel, setChannel]     = useState('All');   // All | WhatsApp
   const [retrying, setRetrying]   = useState(null);
   const [clearing, setClearing]   = useState(false);
+  const [syncing, setSyncing]     = useState(false);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -69,13 +72,28 @@ export default function HistoryLogs({ addToast }) {
     }
   };
 
+  const handleSyncStatuses = async () => {
+    setSyncing(true);
+    try {
+      const res = await axios.post(`${API_BASE}/whatsapp/sync-statuses`);
+      addToast(`Synced ${res.data.checked} logs (${res.data.updated} updated).`, 'success');
+      fetchLogs();
+    } catch (err) {
+      addToast(`Status sync failed: ${err.response?.data?.message || err.message}`, 'error');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const formatDate = (d) => new Date(d).toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
 
   const counts = {
-    All:     total,
-    Sent:    logs.filter(l => l.status === 'Sent').length,
-    Failed:  logs.filter(l => l.status === 'Failed').length,
-    Pending: logs.filter(l => l.status === 'Pending').length,
+    All:       total,
+    Sent:      logs.filter(l => l.status === 'Sent').length,
+    Delivered: logs.filter(l => l.status === 'Delivered').length,
+    Read:      logs.filter(l => l.status === 'Read').length,
+    Failed:    logs.filter(l => l.status === 'Failed').length,
+    Pending:   logs.filter(l => l.status === 'Pending').length,
   };
 
   return (
@@ -87,6 +105,10 @@ export default function HistoryLogs({ addToast }) {
           <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{total} total records · auto-refreshes every 30s</p>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
+          <button onClick={handleSyncStatuses} disabled={syncing} title="Sync delivery statuses from Twilio" style={{ background: 'rgba(6,182,212,0.1)', border: '1px solid rgba(6,182,212,0.25)', borderRadius: '8px', padding: '8px 12px', cursor: syncing ? 'not-allowed' : 'pointer', color: '#22d3ee', fontSize: '0.8rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px', opacity: syncing ? 0.6 : 1 }}>
+            <RefreshCw size={14} style={syncing ? { animation: 'rotate 1s linear infinite' } : {}} />
+            {syncing ? 'Syncing...' : 'Sync Twilio'}
+          </button>
           <button onClick={fetchLogs} title="Refresh Logs" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', padding: '8px', cursor: 'pointer', color: 'var(--text-muted)' }}>
             <RefreshCw size={15} />
           </button>
@@ -99,7 +121,7 @@ export default function HistoryLogs({ addToast }) {
       {/* Filter Bar */}
       <div style={{ display: 'flex', gap: '8px', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
         {/* Status filters */}
-        {['All', 'Sent', 'Failed', 'Pending'].map(s => {
+        {['All', 'Sent', 'Delivered', 'Read', 'Failed', 'Pending'].map(s => {
           const meta = s === 'All' ? null : STATUS_META[s];
           return (
             <button
@@ -165,7 +187,10 @@ export default function HistoryLogs({ addToast }) {
                 style={{ padding: '1rem 1.25rem', display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}
               >
                 {/* Status chip */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: '95px', background: meta.bg, border: `1px solid ${meta.border}`, borderRadius: '999px', padding: '4px 10px' }}>
+                <div
+                  title={log.twilioSid ? `SID: ${log.twilioSid} (${log.deliveryStatus || log.status})` : undefined}
+                  style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: '105px', background: meta.bg, border: `1px solid ${meta.border}`, borderRadius: '999px', padding: '4px 10px' }}
+                >
                   <StatusIcon size={13} style={{ color: meta.color }} />
                   <span style={{ fontSize: '0.75rem', fontWeight: 700, color: meta.color }}>{log.status}</span>
                 </div>
