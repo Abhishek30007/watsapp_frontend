@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import {
-  Bell, Sparkles, MessageCircle, AlertCircle,
+  Sparkles, MessageCircle, AlertCircle,
   LayoutDashboard, History, Wand2, Upload
 } from 'lucide-react';
 import WishesScheduler from './components/WishesScheduler';
-import AdminAlerts    from './components/AdminAlerts';
 import AIWishGenerator from './components/AIWishGenerator';
 import BulkImport      from './components/BulkImport';
 import HistoryLogs     from './components/HistoryLogs';
@@ -13,7 +12,6 @@ import { API_BASE }    from './config';
 
 const TABS = [
   { id: 'wishes',    label: 'Wishes Scheduler', Icon: LayoutDashboard },
-  { id: 'reminders', label: 'Admin Alerts',     Icon: Bell },
   { id: 'ai',        label: 'AI Wishes',        Icon: Wand2 },
   { id: 'import',    label: 'Bulk Import',      Icon: Upload },
   { id: 'history',   label: 'History',          Icon: History },
@@ -25,9 +23,6 @@ export default function App() {
   const [toasts, setToasts]         = useState([]);
   const [gatewayOnline, setGatewayOnline] = useState(false);
   const [activeTab, setActiveTab]   = useState('wishes');
-
-  const [adminAlerts, setAdminAlerts] = useState([]);
-  const [loadingAlerts, setLoadingAlerts] = useState(true);
 
   const addToast = (message, type = 'success') => {
     const id = Date.now() + Math.random().toString(36).slice(2, 9);
@@ -47,18 +42,6 @@ export default function App() {
     }
   }, []);
 
-  const fetchAdminAlerts = useCallback(async () => {
-    try {
-      setLoadingAlerts(true);
-      const res = await axios.get(`${API_BASE}/admin-alerts`);
-      setAdminAlerts(res.data);
-      setLoadingAlerts(false);
-    } catch (err) {
-      addToast('Failed to load admin alerts from server.', 'error');
-      setLoadingAlerts(false);
-    }
-  }, []);
-
   const checkGatewayHealth = async () => {
     try {
       const res = await axios.get(`${API_BASE}/health`);
@@ -70,11 +53,10 @@ export default function App() {
 
   useEffect(() => {
     fetchWishes();
-    fetchAdminAlerts();
     checkGatewayHealth();
     const interval = setInterval(checkGatewayHealth, 30000);
     return () => clearInterval(interval);
-  }, [fetchWishes, fetchAdminAlerts]);
+  }, [fetchWishes]);
 
   const handleWishSubmit = async (formData) => {
     try {
@@ -105,52 +87,19 @@ export default function App() {
     }
   };
 
-  const handleAdminAlertSubmit = async (formData) => {
-    try {
-      if (formData._id) {
-        // Update existing alert
-        const res = await axios.put(`${API_BASE}/admin-alerts/${formData._id}`, formData);
-        setAdminAlerts(prev => prev.map(a => a._id === formData._id ? res.data : a));
-        addToast(`Updated Admin Alert reminder: ${formData.title}.`, 'success');
-      } else {
-        // Create new alert
-        const res = await axios.post(`${API_BASE}/admin-alerts`, formData);
-        setAdminAlerts(prev => [...prev, res.data].sort((a, b) => new Date(a.scheduledDate) - new Date(b.scheduledDate)));
-        addToast(`Admin Alert scheduled: ${formData.title}!`, 'success');
-      }
-    } catch (err) {
-      addToast(err.response?.data?.message || 'Error saving admin alert.', 'error');
-    }
-  };
-
-  const handleDeleteAdminAlert = async (id) => {
-    if (!window.confirm('Delete this admin alert reminder?')) return;
-    try {
-      await axios.delete(`${API_BASE}/admin-alerts/${id}`);
-      setAdminAlerts(prev => prev.filter(a => a._id !== id));
-      addToast('Admin alert deleted.', 'success');
-    } catch {
-      addToast('Failed to delete admin alert.', 'error');
-    }
-  };
-
   const getStats = () => {
     const now = new Date();
     const countTodayWishes = wishes.filter(w => {
       const e = new Date(w.scheduledDate);
       return e.getUTCMonth() === now.getUTCMonth() && e.getUTCDate() === now.getUTCDate();
     }).length;
-    
-    const countTodayAlerts = adminAlerts.filter(a => {
-      const e = new Date(a.scheduledDate);
-      return e.getUTCMonth() === now.getUTCMonth() && e.getUTCDate() === now.getUTCDate() && a.status === 'PENDING';
-    }).length;
 
-    return { 
-      totalWishes: wishes.length, 
+    const pendingWishes = wishes.filter(w => w.status === 'PENDING').length;
+
+    return {
+      totalWishes: wishes.length,
+      pendingWishes,
       todayWishes: countTodayWishes,
-      totalAlerts: adminAlerts.length,
-      todayAlerts: countTodayAlerts
     };
   };
 
@@ -187,11 +136,11 @@ export default function App() {
           <div className="stat-label">Wishes Scheduled</div>
         </div>
         <div className="stat-box glass-card">
-          <div className="stat-value">{stats.totalAlerts}</div>
-          <div className="stat-label">Admin Alerts</div>
+          <div className="stat-value">{stats.pendingWishes}</div>
+          <div className="stat-label">Pending Wishes</div>
         </div>
         <div className="stat-box glass-card">
-          <div className="stat-value">{stats.todayWishes + stats.todayAlerts}</div>
+          <div className="stat-value">{stats.todayWishes}</div>
           <div className="stat-label">Events Due Today</div>
         </div>
         <div className="stat-box glass-card">
@@ -221,17 +170,6 @@ export default function App() {
           loading={loadingWishes}
           onAddOrUpdate={handleWishSubmit}
           onDelete={handleDeleteWish}
-          addToast={addToast}
-        />
-      )}
-
-      {/* ── ADMIN ALERTS TAB ────────────────────────────────────────────── */}
-      {activeTab === 'reminders' && (
-        <AdminAlerts
-          adminAlerts={adminAlerts}
-          loading={loadingAlerts}
-          onAddOrUpdate={handleAdminAlertSubmit}
-          onDelete={handleDeleteAdminAlert}
           addToast={addToast}
         />
       )}
