@@ -135,6 +135,7 @@ export default function AdminAlerts({ adminAlerts, loading, onAddOrUpdate, onDel
   const getStatusClass = (status) => {
     switch (status) {
       case 'FIRED': return 'badge-emerald';
+      case 'PROCESSING': return 'badge-blue';
       case 'FAILED': return 'badge-pink';
       default: return 'badge-blue';
     }

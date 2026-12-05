@@ -182,6 +182,8 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
     switch (status) {
       case 'FIRED':
         return <span className="badge badge-emerald">Fired</span>;
+      case 'PROCESSING':
+        return <span className="badge badge-blue">Processing</span>;
       case 'FAILED':
         return <span className="badge badge-pink">Failed</span>;
       default:
