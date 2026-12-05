@@ -1,71 +1,34 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import axios from 'axios';
 import {
   User, Smartphone, Calendar, Clock,
-  ChevronRight, ChevronLeft, Sparkles, Send,
-  Trash2, Edit, CheckSquare, Square, Check, Wand2, MessageCircle
+  ChevronRight, ChevronLeft, Send,
+  Trash2, Edit2, Wand2, MessageCircle, Loader2
 } from 'lucide-react';
 import { API_BASE } from '../config';
 
 const CATEGORIES = ['Birthday', 'Anniversary', 'Graduation', 'Wedding', 'Promotion', 'Farewell', 'New Year', 'Festival'];
 const RELATIONSHIPS = ['Best Friend', 'Parent', 'Sibling', 'Partner', 'Colleague', 'Professional', 'Mentor', 'Child'];
 const TONES = ['Emotional', 'Funny', 'Professional', 'Short'];
+const STEP_LABELS = ['Contact', 'Message', 'Schedule', 'Confirm'];
 
 export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDelete, addToast }) {
   const [step, setStep] = useState(1);
   const [editingId, setEditingId] = useState(null);
 
-  // Form states
   const [contactName, setContactName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [category, setCategory] = useState('Birthday');
-  
-  // AI fields
+
   const [relationship, setRelationship] = useState('Best Friend');
   const [tone, setTone] = useState('Emotional');
   const [generating, setGenerating] = useState(false);
   const [generatedMessage, setGeneratedMessage] = useState('');
 
-  // Schedule fields
   const [scheduledDate, setScheduledDate] = useState('');
   const [scheduledTime, setScheduledTime] = useState('09:00');
 
-  // Channels
-  const [whatsappEnabled, setWhatsappEnabled] = useState(true);
-
-  // Quick states for test buttons
   const [testingId, setTestingId] = useState(null);
-
-  // Load details if editing
-  const startEdit = (wish) => {
-    setEditingId(wish._id);
-    setContactName(wish.contactName);
-    setPhoneNumber(wish.phoneNumber);
-    setCategory(wish.category || 'Birthday');
-    setGeneratedMessage(wish.generatedMessage);
-    
-    // Parse date for input (YYYY-MM-DD)
-    if (wish.scheduledDate) {
-      const d = new Date(wish.scheduledDate);
-      const year = d.getUTCFullYear();
-      const month = String(d.getUTCMonth() + 1).padStart(2, '0');
-      const day = String(d.getUTCDate()).padStart(2, '0');
-      setScheduledDate(`${year}-${month}-${day}`);
-    } else {
-      setScheduledDate('');
-    }
-    
-    setScheduledTime(wish.scheduledTime || '09:00');
-    setWhatsappEnabled(true);
-    
-    setStep(1); // start at step 1 but loaded
-    addToast(`Editing scheduled wish for ${wish.contactName}`, 'success');
-  };
-
-  const cancelEdit = () => {
-    setEditingId(null);
-    resetForm();
-  };
 
   const resetForm = () => {
     setContactName('');
@@ -76,13 +39,39 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
     setGeneratedMessage('');
     setScheduledDate('');
     setScheduledTime('09:00');
-    setWhatsappEnabled(true);
     setStep(1);
+  };
+
+  const startEdit = (wish) => {
+    setEditingId(wish._id);
+    setContactName(wish.contactName);
+    setPhoneNumber(wish.phoneNumber);
+    setCategory(wish.category || 'Birthday');
+    setGeneratedMessage(wish.generatedMessage);
+
+    if (wish.scheduledDate) {
+      const d = new Date(wish.scheduledDate);
+      const year = d.getUTCFullYear();
+      const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const day = String(d.getUTCDate()).padStart(2, '0');
+      setScheduledDate(`${year}-${month}-${day}`);
+    } else {
+      setScheduledDate('');
+    }
+
+    setScheduledTime(wish.scheduledTime || '09:00');
+    setStep(1);
+    addToast(`Loaded "${wish.contactName}" into editor.`, 'success');
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    resetForm();
   };
 
   const handleGenerateAI = async () => {
     if (!contactName.trim()) {
-      addToast('Please enter the recipient\'s name in Step 1 first.', 'error');
+      addToast('Enter the recipient name in Step 1 first.', 'error');
       setStep(1);
       return;
     }
@@ -92,12 +81,12 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
         name: contactName,
         eventType: category,
         relationship,
-        tone
+        tone,
       });
       setGeneratedMessage(res.data.wish);
-      addToast('✨ Custom AI wish generated!', 'success');
-    } catch (err) {
-      addToast('Failed to generate wish with AI.', 'error');
+      addToast('Draft message generated.', 'success');
+    } catch {
+      addToast('Could not generate draft. Check your Gemini API key.', 'error');
     } finally {
       setGenerating(false);
     }
@@ -106,14 +95,14 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
   const validateStep = (s) => {
     if (s === 1) {
       if (!contactName.trim()) return 'Recipient name is required.';
-      if (!/^\+[1-9]\d{1,14}$/.test(phoneNumber)) return 'Please provide a valid E.164 phone number (e.g. +919876543210).';
+      if (!/^\+[1-9]\d{1,14}$/.test(phoneNumber)) return 'Use E.164 format for phone number (e.g. +919876543210).';
     }
-    if (s === 2) {
-      if (!generatedMessage.trim()) return 'Please generate or write a greeting message.';
+    if (s === 2 && !generatedMessage.trim()) {
+      return 'Write or generate a greeting message.';
     }
     if (s === 3) {
-      if (!scheduledDate) return 'Please pick a scheduled date.';
-      if (!scheduledTime) return 'Please pick a scheduled time.';
+      if (!scheduledDate) return 'Choose a scheduled date.';
+      if (!scheduledTime) return 'Choose a scheduled time.';
     }
     return null;
   };
@@ -146,15 +135,11 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
       scheduledDate: new Date(scheduledDate),
       scheduledTime,
       generatedMessage,
-      channels: {
-        whatsapp: true
-      },
-      status: 'PENDING'
+      channels: { whatsapp: true },
+      status: 'PENDING',
     };
 
-    if (editingId) {
-      payload._id = editingId;
-    }
+    if (editingId) payload._id = editingId;
 
     onAddOrUpdate(payload);
     resetForm();
@@ -163,16 +148,15 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
 
   const handleQuickTest = async (wishId) => {
     setTestingId(wishId);
-    addToast('Triggering manual WhatsApp test...', 'success');
     try {
       const res = await axios.post(`${API_BASE}/wishes/${wishId}/test-whatsapp`);
       if (res.data.success) {
-        addToast('✅ WhatsApp test successfully delivered!', 'success');
+        addToast('Test WhatsApp message sent.', 'success');
       } else {
         throw new Error(res.data.message);
       }
     } catch (err) {
-      addToast(`Failed to send test: ${err.response?.data?.message || err.message}`, 'error');
+      addToast(`Test failed: ${err.response?.data?.message || err.message}`, 'error');
     } finally {
       setTestingId(null);
     }
@@ -181,288 +165,330 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
   const getStatusBadge = (status) => {
     switch (status) {
       case 'FIRED':
-        return <span className="badge badge-emerald">Fired</span>;
+        return <span className="badge badge-green">Sent</span>;
       case 'PROCESSING':
-        return <span className="badge badge-blue">Processing</span>;
+        return <span className="badge badge-blue">Sending</span>;
       case 'FAILED':
-        return <span className="badge badge-pink">Failed</span>;
+        return <span className="badge badge-red">Failed</span>;
       default:
-        return <span className="badge badge-blue">Pending</span>;
+        return <span className="badge badge-amber">Scheduled</span>;
     }
   };
 
   return (
-    <main className="main-grid">
-      {/* ── LEFT: Form Wizard Card ── */}
-      <section style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-        <div className="glass-card" style={{ padding: '1.75rem' }}>
-          <h3 className="form-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '1.5rem' }}>
-            <Wand2 size={20} style={{ color: 'var(--accent-purple)' }} />
-            <span>{editingId ? 'Edit Scheduled Wish' : 'Schedule New Wish'}</span>
-          </h3>
+    <main className="workspace-grid">
+      {/* Left: Wish Composer */}
+      <section className="surface-card" style={{ padding: '1.35rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+          <h2 className="section-heading">
+            {editingId ? 'Edit Scheduled Wish' : 'Schedule a Wish'}
+          </h2>
+          <span className="badge badge-neutral">Step {step} of 4</span>
+        </div>
 
-          {/* Wizard Steps Header */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.5rem', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '0.75rem' }}>
-            {[1, 2, 3, 4].map(num => (
-              <div 
-                key={num} 
-                style={{ 
-                  display: 'flex', alignItems: 'center', gap: '6px', 
-                  color: step === num ? 'var(--accent-purple)' : step > num ? 'var(--accent-emerald)' : 'var(--text-muted)',
-                  fontWeight: step === num ? 700 : 500, fontSize: '0.78rem'
+        <div className="step-bar">
+          {STEP_LABELS.map((label, idx) => {
+            const num = idx + 1;
+            const cls = step === num ? 'active' : step > num ? 'done' : '';
+            return (
+              <button
+                key={label}
+                type="button"
+                className={`step-pill ${cls}`}
+                onClick={() => {
+                  if (num < step) setStep(num);
                 }}
               >
-                <div style={{
-                  width: '20px', height: '20px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  background: step === num ? 'var(--accent-purple-glow)' : step > num ? 'rgba(16,185,129,0.1)' : 'rgba(255,255,255,0.05)',
-                  border: `1px solid ${step === num ? 'var(--accent-purple)' : step > num ? 'var(--accent-emerald)' : 'rgba(255,255,255,0.1)'}`,
-                  color: step === num ? '#fff' : step > num ? '#34d399' : 'var(--text-muted)',
-                  fontSize: '0.7rem'
-                }}>
-                  {step > num ? <Check size={10} /> : num}
-                </div>
-                <span>Step {num}</span>
-              </div>
-            ))}
-          </div>
+                {num}. {label}
+              </button>
+            );
+          })}
+        </div>
 
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-            {/* Step 1: Details */}
-            {step === 1 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <div className="form-group">
-                  <label className="form-label"><User size={12} style={{ marginRight: '4px' }} /> Recipient Name</label>
-                  <input
-                    type="text" placeholder="e.g. Priya Saw" className="form-control"
-                    value={contactName} onChange={e => setContactName(e.target.value)}
-                    required
-                  />
+        <form onSubmit={handleSubmit}>
+          {step === 1 && (
+            <div>
+              <div className="form-group">
+                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <User size={13} /> Recipient Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Ananya Sharma"
+                  className="form-control"
+                  value={contactName}
+                  onChange={e => setContactName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <Smartphone size={13} /> WhatsApp Number (E.164)
+                </label>
+                <input
+                  type="tel"
+                  placeholder="+919876543210"
+                  className="form-control mono"
+                  value={phoneNumber}
+                  onChange={e => setPhoneNumber(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '1.25rem' }}>
+                <label className="form-label">Occasion</label>
+                <select className="form-control" value={category} onChange={e => setCategory(e.target.value)}>
+                  {CATEGORIES.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.85rem' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Relationship</label>
+                  <select className="form-control" value={relationship} onChange={e => setRelationship(e.target.value)}>
+                    {RELATIONSHIPS.map(rel => <option key={rel} value={rel}>{rel}</option>)}
+                  </select>
                 </div>
-                <div className="form-group">
-                  <label className="form-label"><Smartphone size={12} style={{ marginRight: '4px' }} /> E.164 Phone Number</label>
-                  <input
-                    type="text" placeholder="e.g. +919876543210" className="form-control"
-                    value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)}
-                    required
-                  />
-                  <small style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Include country code prefix for WhatsApp dispatch.</small>
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Event Category</label>
-                  <select className="form-control" value={category} onChange={e => setCategory(e.target.value)}>
-                    {CATEGORIES.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Tone</label>
+                  <select className="form-control" value={tone} onChange={e => setTone(e.target.value)}>
+                    {TONES.map(t => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>
               </div>
-            )}
 
-            {/* Step 2: AI Generation */}
-            {step === 2 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label">Relationship</label>
-                    <select className="form-control" value={relationship} onChange={e => setRelationship(e.target.value)}>
-                      {RELATIONSHIPS.map(rel => <option key={rel} value={rel}>{rel}</option>)}
-                    </select>
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label">Tone</label>
-                    <select className="form-control" value={tone} onChange={e => setTone(e.target.value)}>
-                      {TONES.map(t => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                  </div>
-                </div>
+              <button
+                type="button"
+                className="btn btn-dark btn-block"
+                onClick={handleGenerateAI}
+                disabled={generating}
+                style={{ marginBottom: '1rem' }}
+              >
+                {generating ? <Loader2 size={14} className="spinner" /> : <Wand2 size={14} />}
+                {generating ? 'Drafting message...' : 'Draft with AI'}
+              </button>
 
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handleGenerateAI}
-                  disabled={generating}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '0.65rem' }}
-                >
-                  <Sparkles size={14} />
-                  {generating ? 'Generating Custom Message...' : 'Generate Wish with Gemini'}
-                </button>
-
-                <div className="form-group">
-                  <label className="form-label">Wishes Greeting Message</label>
-                  <textarea
-                    rows={4}
-                    placeholder="Wishes greeting text will appear here..."
-                    className="form-control"
-                    value={generatedMessage}
-                    onChange={e => setGeneratedMessage(e.target.value)}
-                    style={{ resize: 'vertical', minHeight: '100px' }}
-                    required
-                  />
-                </div>
+              <div className="form-group">
+                <label className="form-label">Message Text</label>
+                <textarea
+                  rows={4}
+                  placeholder="Write your message or draft one above..."
+                  className="form-control"
+                  value={generatedMessage}
+                  onChange={e => setGeneratedMessage(e.target.value)}
+                  required
+                />
               </div>
-            )}
-
-            {/* Step 3: Date & Time pickers */}
-            {step === 3 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <div className="form-group">
-                  <label className="form-label"><Calendar size={12} style={{ marginRight: '4px' }} /> Scheduled Date</label>
-                  <input
-                    type="date" className="form-control"
-                    value={scheduledDate} onChange={e => setScheduledDate(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label"><Clock size={12} style={{ marginRight: '4px' }} /> Scheduled Time</label>
-                  <input
-                    type="time" className="form-control"
-                    value={scheduledTime} onChange={e => setScheduledTime(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Step 4: Channels */}
-            {step === 4 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <label className="form-label">Dispatch Channel</label>
-                
-                {/* WhatsApp Primary */}
-                <div 
-                  style={{
-                    display: 'flex', alignItems: 'center', padding: '0.85rem 1rem',
-                    background: 'rgba(16, 185, 129, 0.08)',
-                    border: '1px solid rgba(16, 185, 129, 0.25)',
-                    borderRadius: '8px', justifyContent: 'space-between'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <MessageCircle size={18} style={{ color: 'var(--accent-emerald)' }} />
-                    <div>
-                      <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)' }}>WhatsApp Notification</div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Automated delivery via Twilio & Wappfly gateway</div>
-                    </div>
-                  </div>
-                  <span className="badge badge-emerald" style={{ fontSize: '0.65rem' }}>Active</span>
-                </div>
-              </div>
-            )}
-
-            {/* Navigation buttons */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.5rem', gap: '8px' }}>
-              {step > 1 && (
-                <button type="button" className="btn" onClick={handleBack} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(255,255,255,0.04)', color: '#fff', border: '1px solid rgba(255,255,255,0.08)' }}>
-                  <ChevronLeft size={14} /> Back
-                </button>
-              )}
-              {step < 4 ? (
-                <button type="button" className="btn btn-primary" onClick={handleNext} style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' }}>
-                  Next <ChevronRight size={14} />
-                </button>
-              ) : (
-                <button type="submit" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto', background: 'var(--grad-primary)' }}>
-                  <Send size={14} /> {editingId ? 'Update Wish' : 'Schedule Wish'}
-                </button>
-              )}
-              {editingId && (
-                <button type="button" className="btn" onClick={cancelEdit} style={{ background: 'rgba(244,63,94,0.08)', color: '#f87171', border: '1px solid rgba(244,63,94,0.15)' }}>
-                  Cancel
-                </button>
-              )}
-            </div>
-          </form>
-        </div>
-      </section>
-
-      {/* ── RIGHT: Schedulers card list ── */}
-      <section style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-        <div>
-          <h3 style={{ margin: '0 0 1rem 0', fontSize: '1.1rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Calendar size={18} style={{ color: 'var(--accent-purple)' }} />
-            <span>Scheduled Wish Dispatches</span>
-          </h3>
-
-          {loading ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '4rem' }}>
-              <svg className="spinner" viewBox="0 0 24 24" fill="none" style={{ width: '40px', height: '40px', color: 'var(--accent-purple)' }}>
-                <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" strokeDasharray="30 30" strokeLinecap="round" />
-              </svg>
-              <p style={{ marginTop: '1rem', color: 'var(--text-muted)' }}>Loading event schedulers...</p>
-            </div>
-          ) : wishes.length === 0 ? (
-            <div className="empty-state">
-              <Calendar size={48} />
-              <h3>No event alerts active</h3>
-              <p>Fill out the scheduling panel on the left to activate your first automatic WhatsApp celebration scheduler.</p>
-            </div>
-          ) : (
-            <div className="cards-grid">
-              {wishes.map(wish => {
-                const isTesting = testingId?.id === wish._id;
-                return (
-                  <div key={wish._id} className="glass-card" style={{ padding: '1.5rem' }}>
-                    <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-                      <div>
-                        <h3 className="card-title" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>{wish.contactName}</h3>
-                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', gap: '8px', marginTop: '4px' }}>
-                          <span>{wish.phoneNumber}</span>
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
-                        {getStatusBadge(wish.status)}
-                        <span className="badge badge-purple" style={{ fontSize: '0.65rem' }}>{wish.category}</span>
-                      </div>
-                    </div>
-
-                    <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', padding: '0.75rem', borderRadius: '8px', fontSize: '0.82rem', color: '#cbd5e1', marginBottom: '1rem', whiteSpace: 'pre-wrap' }}>
-                      {wish.generatedMessage}
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                      {/* Active Channel */}
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <span className="badge badge-emerald" style={{ fontSize: '0.65rem' }}>WhatsApp</span>
-                      </div>
-
-                      {/* Scheduled Date/Time */}
-                      <div style={{ display: 'flex', gap: '8px', fontSize: '0.75rem', color: 'var(--text-muted)', alignItems: 'center' }}>
-                        <Calendar size={12} />
-                        <span>{new Date(wish.scheduledDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</span>
-                        <Clock size={12} style={{ marginLeft: '4px' }} />
-                        <span>{wish.scheduledTime}</span>
-                      </div>
-                    </div>
-
-                    {/* Actions Panel */}
-                    <div style={{ display: 'flex', gap: '8px', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '0.75rem', marginTop: '0.75rem', justifyContent: 'space-between' }}>
-                      {/* Quick Test Trigger */}
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        <button
-                          className="btn"
-                          onClick={() => handleQuickTest(wish._id)}
-                          disabled={isTesting}
-                          style={{ fontSize: '0.72rem', padding: '4px 10px', background: 'rgba(16, 185, 129, 0.08)', color: '#34d399', border: '1px solid rgba(16,185,129,0.15)' }}
-                        >
-                          {isTesting ? 'Sending...' : 'Test WhatsApp'}
-                        </button>
-                      </div>
-
-                      {/* CRUD Edit/Delete */}
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <button onClick={() => startEdit(wish)} className="btn" style={{ padding: '6px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                          <Edit size={12} />
-                        </button>
-                        <button onClick={() => onDelete(wish._id)} className="btn" style={{ padding: '6px', background: 'rgba(244,63,94,0.08)', border: '1px solid rgba(244,63,94,0.15)', color: '#f87171' }}>
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           )}
+
+          {step === 3 && (
+            <div>
+              <div className="form-group">
+                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <Calendar size={13} /> Date
+                </label>
+                <input
+                  type="date"
+                  className="form-control"
+                  value={scheduledDate}
+                  onChange={e => setScheduledDate(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <Clock size={13} /> Time (24h)
+                </label>
+                <input
+                  type="time"
+                  className="form-control"
+                  value={scheduledTime}
+                  onChange={e => setScheduledTime(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+          )}
+
+          {step === 4 && (
+            <div style={{ marginBottom: '1.15rem' }}>
+              <div style={{
+                padding: '0.85rem',
+                background: 'var(--bg-subtle)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: 'var(--radius-md)',
+                marginBottom: '0.85rem',
+                fontSize: '0.84rem',
+              }}>
+                <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+                  {contactName} · <span className="mono" style={{ fontWeight: 500 }}>{phoneNumber}</span>
+                </div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', marginBottom: '0.5rem' }}>
+                  {category} · {scheduledDate} at {scheduledTime}
+                </div>
+                <div style={{ color: 'var(--text-primary)', background: 'var(--bg-surface)', padding: '0.6rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border-subtle)', whiteSpace: 'pre-wrap' }}>
+                  {generatedMessage}
+                </div>
+              </div>
+
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '0.7rem 0.85rem',
+                background: 'var(--brand-tint)',
+                border: '1px solid var(--brand-border)',
+                borderRadius: 'var(--radius-md)',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <MessageCircle size={16} style={{ color: 'var(--brand)' }} />
+                  <div>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>WhatsApp Dispatch</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Queued in Redis via BullMQ worker</div>
+                  </div>
+                </div>
+                <span className="badge badge-green">Enabled</span>
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '0.5rem' }}>
+            {step > 1 && (
+              <button type="button" className="btn btn-secondary" onClick={handleBack}>
+                <ChevronLeft size={14} /> Back
+              </button>
+            )}
+            {editingId && (
+              <button type="button" className="btn btn-danger-ghost" onClick={cancelEdit}>
+                Cancel
+              </button>
+            )}
+            {step < 4 ? (
+              <button type="button" className="btn btn-primary" onClick={handleNext} style={{ marginLeft: 'auto' }}>
+                Continue <ChevronRight size={14} />
+              </button>
+            ) : (
+              <button type="submit" className="btn btn-primary" style={{ marginLeft: 'auto' }}>
+                <Send size={14} /> {editingId ? 'Save Changes' : 'Schedule Wish'}
+              </button>
+            )}
+          </div>
+        </form>
+      </section>
+
+      {/* Right: Scheduled List */}
+      <section>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem' }}>
+          <div>
+            <h2 className="page-title">Scheduled Wishes</h2>
+            <p className="page-subtitle">Automatic WhatsApp messages queued for delivery</p>
+          </div>
+          <span className="badge badge-neutral">{wishes.length} total</span>
         </div>
+
+        {loading ? (
+          <div className="surface-card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+            <Loader2 size={24} className="spinner" style={{ margin: '0 auto 0.65rem', color: 'var(--brand)' }} />
+            <div style={{ fontSize: '0.85rem' }}>Loading scheduled wishes...</div>
+          </div>
+        ) : wishes.length === 0 ? (
+          <div className="empty-state">
+            <Calendar size={34} style={{ color: '#a1a1aa' }} />
+            <h3>No wishes scheduled yet</h3>
+            <p>Use the form on the left to schedule your first WhatsApp greeting.</p>
+          </div>
+        ) : (
+          <div className="cards-grid">
+            {wishes.map(wish => {
+              const isTesting = testingId === wish._id;
+              return (
+                <article key={wish._id} className="wish-card" style={{ padding: '1.15rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', marginBottom: '0.75rem' }}>
+                    <div>
+                      <h3 style={{ fontSize: '0.98rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {wish.contactName}
+                      </h3>
+                      <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                        {wish.phoneNumber}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
+                      {getStatusBadge(wish.status)}
+                      <span className="badge badge-neutral">{wish.category}</span>
+                    </div>
+                  </div>
+
+                  <div style={{
+                    background: 'var(--bg-subtle)',
+                    border: '1px solid var(--border-subtle)',
+                    padding: '0.7rem 0.8rem',
+                    borderRadius: 'var(--radius-sm)',
+                    fontSize: '0.83rem',
+                    color: 'var(--text-secondary)',
+                    marginBottom: '0.85rem',
+                    whiteSpace: 'pre-wrap',
+                    lineHeight: 1.5,
+                  }}>
+                    {wish.generatedMessage}
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.76rem', color: 'var(--text-muted)', marginBottom: '0.85rem' }}>
+                    <span className="badge badge-green">WhatsApp</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <Calendar size={12} />
+                      {new Date(wish.scheduledDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}
+                      <Clock size={12} style={{ marginLeft: '4px' }} />
+                      <span className="mono">{wish.scheduledTime}</span>
+                    </span>
+                  </div>
+
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    borderTop: '1px solid var(--border-subtle)',
+                    paddingTop: '0.75rem',
+                    gap: '8px',
+                  }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleQuickTest(wish._id)}
+                      disabled={isTesting}
+                    >
+                      {isTesting ? 'Sending...' : 'Send test'}
+                    </button>
+
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => startEdit(wish)}
+                        title="Edit wish"
+                      >
+                        <Edit2 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger-ghost btn-sm"
+                        onClick={() => onDelete(wish._id)}
+                        title="Delete wish"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
     </main>
   );

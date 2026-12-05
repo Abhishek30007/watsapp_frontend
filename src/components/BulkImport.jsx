@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import axios from 'axios';
 import Papa from 'papaparse';
-import { Upload, FileText, CheckCircle, AlertCircle, Download, X, Users, Sparkles } from 'lucide-react';
+import { Upload, FileText, CheckCircle2, AlertCircle, Download, X } from 'lucide-react';
 import { API_BASE } from '../config';
 
 export default function BulkImport({ addToast, onImportComplete }) {
@@ -12,7 +12,7 @@ export default function BulkImport({ addToast, onImportComplete }) {
   const [importing, setImporting] = useState(false);
   const [result, setResult]       = useState(null);
 
-  const processFile = (f) => {
+  const processFile = useCallback((f) => {
     if (!f || !f.name.endsWith('.csv')) {
       addToast('Only .csv files are supported.', 'error');
       return;
@@ -25,17 +25,17 @@ export default function BulkImport({ addToast, onImportComplete }) {
       skipEmptyLines: true,
       complete: ({ data, meta }) => {
         setHeaders(meta.fields || []);
-        setPreview(data.slice(0, 8)); // preview up to 8 rows
+        setPreview(data.slice(0, 8));
       },
     });
-  };
+  }, [addToast]);
 
   const onDrop = useCallback((e) => {
     e.preventDefault();
     setDragging(false);
     const f = e.dataTransfer.files?.[0];
     processFile(f);
-  }, []);
+  }, [processFile]);
 
   const onFileInput = (e) => {
     processFile(e.target.files?.[0]);
@@ -55,10 +55,10 @@ export default function BulkImport({ addToast, onImportComplete }) {
       });
       setResult(res.data);
       if (res.data.imported > 0) {
-        addToast(`✅ Successfully imported and scheduled ${res.data.imported} contact(s)!`, 'success');
+        addToast(`Imported and queued ${res.data.imported} contact(s).`, 'success');
         onImportComplete?.();
       } else {
-        addToast(`Import finished with 0 contacts added. Check errors below.`, 'error');
+        addToast('Import finished with 0 contacts added.', 'error');
       }
     } catch (err) {
       const data = err.response?.data;
@@ -77,79 +77,78 @@ export default function BulkImport({ addToast, onImportComplete }) {
   };
 
   return (
-    <div className="glass-card" style={{ padding: '1.75rem' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
+    <div className="surface-card" style={{ padding: '1.5rem' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
         <div>
-          <h3 className="form-title" style={{ marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Users size={20} style={{ color: 'var(--accent-emerald)' }} />
-            <span>Bulk CSV Contact Importer</span>
-          </h3>
-          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
-            Upload contacts in bulk. All events are automatically parsed and queued into BullMQ for automated WhatsApp delivery.
-          </p>
+          <h2 className="page-title">Bulk CSV Import</h2>
+          <p className="page-subtitle">Upload a contacts spreadsheet to queue scheduled WhatsApp wishes in Redis.</p>
         </div>
         {file && (
-          <button onClick={handleReset} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
-            <X size={16} />
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleReset} title="Clear file">
+            <X size={14} /> Clear
           </button>
         )}
       </div>
 
-      {/* Drop Zone */}
       {!file && (
         <div
           onDragOver={e => { e.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
+          onClick={() => document.getElementById('csv-file-input').click()}
           style={{
-            border: `2px dashed ${dragging ? 'var(--accent-emerald)' : 'rgba(255,255,255,0.12)'}`,
-            borderRadius: '14px',
+            border: `1.5px dashed ${dragging ? 'var(--brand)' : 'var(--border-strong)'}`,
+            borderRadius: 'var(--radius-md)',
             padding: '2.5rem 1rem',
             textAlign: 'center',
-            background: dragging ? 'rgba(16,185,129,0.06)' : 'rgba(255,255,255,0.02)',
-            transition: 'all 0.3s ease',
+            background: dragging ? 'var(--brand-tint)' : 'var(--bg-subtle)',
+            transition: 'all 0.15s ease',
             cursor: 'pointer',
           }}
-          onClick={() => document.getElementById('csv-file-input').click()}
         >
-          <Upload size={36} style={{ color: dragging ? 'var(--accent-emerald)' : 'rgba(255,255,255,0.3)', marginBottom: '0.75rem' }} />
-          <p style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.95rem', marginBottom: '0.35rem' }}>
-            {dragging ? 'Drop your CSV file here!' : 'Drag & drop your contacts .csv file here'}
+          <Upload size={28} style={{ color: dragging ? 'var(--brand)' : 'var(--text-muted)', marginBottom: '0.65rem' }} />
+          <p style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.92rem', marginBottom: '0.25rem' }}>
+            {dragging ? 'Drop CSV file here' : 'Drop your .csv file here, or click to browse'}
           </p>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', margin: 0 }}>
-            or click to browse from your computer
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem', margin: 0 }}>
+            Expected columns: name, phoneNumber, eventType, eventDate, notificationTime, notes
           </p>
           <input id="csv-file-input" type="file" accept=".csv" style={{ display: 'none' }} onChange={onFileInput} />
         </div>
       )}
 
-      {/* File Selected + Preview */}
       {file && !result && (
         <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0.65rem 0.9rem', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: '8px', marginBottom: '1rem' }}>
-            <FileText size={16} style={{ color: 'var(--accent-emerald)' }} />
-            <span style={{ fontSize: '0.85rem', color: 'var(--accent-emerald)', fontWeight: 600 }}>{file.name}</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: 'auto' }}>{preview.length}+ rows previewed</span>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '0.6rem 0.85rem',
+            background: 'var(--brand-tint)',
+            border: '1px solid var(--brand-border)',
+            borderRadius: 'var(--radius-sm)',
+            marginBottom: '1rem',
+          }}>
+            <FileText size={15} style={{ color: 'var(--brand)' }} />
+            <span style={{ fontSize: '0.84rem', color: 'var(--brand)', fontWeight: 600 }}>{file.name}</span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginLeft: 'auto' }}>
+              Showing first {preview.length} row(s)
+            </span>
           </div>
 
-          {/* Preview Table */}
           {preview.length > 0 && (
-            <div style={{ overflowX: 'auto', marginBottom: '1rem', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.07)' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
+            <div className="data-table-wrap" style={{ marginBottom: '1rem' }}>
+              <table className="data-table">
                 <thead>
-                  <tr style={{ background: 'rgba(255,255,255,0.04)' }}>
-                    {headers.map(h => (
-                      <th key={h} style={{ padding: '8px 10px', textAlign: 'left', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', borderBottom: '1px solid rgba(255,255,255,0.07)', whiteSpace: 'nowrap' }}>
-                        {h}
-                      </th>
-                    ))}
+                  <tr>
+                    {headers.map(h => <th key={h}>{h}</th>)}
                   </tr>
                 </thead>
                 <tbody>
                   {preview.map((row, i) => (
-                    <tr key={i} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                    <tr key={i}>
                       {headers.map(h => (
-                        <td key={h} style={{ padding: '7px 10px', color: 'var(--text-primary)', maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <td key={h} style={{ maxWidth: '170px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {row[h]}
                         </td>
                       ))}
@@ -160,50 +159,34 @@ export default function BulkImport({ addToast, onImportComplete }) {
             </div>
           )}
 
-          <button
-            onClick={handleImport}
-            disabled={importing}
-            className="btn btn-primary btn-block"
-            style={{
-              padding: '0.75rem',
-              fontSize: '0.9rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              background: 'linear-gradient(135deg, #059669, #10b981)',
-              boxShadow: '0 4px 15px rgba(16,185,129,0.3)',
-              cursor: importing ? 'not-allowed' : 'pointer'
-            }}
-          >
-            <Sparkles size={16} />
-            {importing ? 'Importing & Scheduling...' : `Import & Auto-Schedule Contacts`}
+          <button onClick={handleImport} disabled={importing} className="btn btn-primary btn-block">
+            <Upload size={15} />
+            {importing ? 'Importing and queueing...' : 'Import and Schedule Contacts'}
           </button>
         </>
       )}
 
-      {/* Result Cards */}
       {result && (
-        <div style={{ animation: 'slideIn 0.3s ease' }}>
+        <div>
           <div style={{
             display: 'flex',
             alignItems: 'center',
             gap: '10px',
             marginBottom: '1rem',
             padding: '0.85rem 1rem',
-            borderRadius: '10px',
-            background: result.imported > 0 ? 'rgba(16,185,129,0.1)' : 'rgba(244,63,94,0.1)',
-            border: `1px solid ${result.imported > 0 ? 'rgba(16,185,129,0.3)' : 'rgba(244,63,94,0.3)'}`
+            borderRadius: 'var(--radius-md)',
+            background: result.imported > 0 ? 'var(--brand-tint)' : 'var(--danger-tint)',
+            border: `1px solid ${result.imported > 0 ? 'var(--brand-border)' : 'var(--danger-border)'}`,
           }}>
             {result.imported > 0
-              ? <CheckCircle size={22} style={{ color: 'var(--accent-emerald)', flexShrink: 0 }} />
-              : <AlertCircle size={22} style={{ color: '#f87171', flexShrink: 0 }} />}
+              ? <CheckCircle2 size={20} style={{ color: 'var(--brand)', flexShrink: 0 }} />
+              : <AlertCircle size={20} style={{ color: 'var(--danger)', flexShrink: 0 }} />}
             <div>
-              <div style={{ fontWeight: 700, fontSize: '0.95rem', color: result.imported > 0 ? 'var(--accent-emerald)' : '#f87171' }}>
-                {result.imported > 0 ? `${result.imported} contact(s) successfully scheduled in BullMQ!` : 'Import failed'}
+              <div style={{ fontWeight: 600, fontSize: '0.9rem', color: result.imported > 0 ? 'var(--brand)' : 'var(--danger)' }}>
+                {result.imported > 0 ? `${result.imported} contact(s) scheduled in BullMQ.` : 'Import failed.'}
               </div>
               {result.skipped > 0 && (
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                   {result.skipped} row(s) skipped due to missing or invalid fields.
                 </div>
               )}
@@ -211,27 +194,36 @@ export default function BulkImport({ addToast, onImportComplete }) {
           </div>
 
           {result.errors?.length > 0 && (
-            <div style={{ background: 'rgba(244,63,94,0.07)', border: '1px solid rgba(244,63,94,0.2)', borderRadius: '8px', padding: '0.75rem', fontSize: '0.78rem', color: '#fca5a5', maxHeight: '130px', overflowY: 'auto' }}>
+            <div style={{
+              background: 'var(--danger-tint)',
+              border: '1px solid var(--danger-border)',
+              borderRadius: 'var(--radius-sm)',
+              padding: '0.75rem',
+              fontSize: '0.78rem',
+              color: 'var(--danger)',
+              maxHeight: '140px',
+              overflowY: 'auto',
+              marginBottom: '0.85rem',
+            }}>
               {result.errors.map((e, i) => (
-                <div key={i} style={{ marginBottom: '3px' }}>• {e}</div>
+                <div key={i} style={{ marginBottom: '3px' }}>{e}</div>
               ))}
             </div>
           )}
 
-          <button onClick={handleReset} className="btn btn-block" style={{ marginTop: '0.75rem', background: 'rgba(255,255,255,0.06)', color: 'var(--text-primary)', border: '1px solid rgba(255,255,255,0.1)' }}>
-            Import Another CSV File
+          <button type="button" onClick={handleReset} className="btn btn-secondary btn-block">
+            Import Another File
           </button>
         </div>
       )}
 
-      {/* Sample CSV Download Link */}
-      <div style={{ marginTop: '1.25rem', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '0.85rem' }}>
+      <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.85rem' }}>
         <a
           href={`${API_BASE}/import/sample`}
           download="celebratemate-bulk-contacts.csv"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: 'var(--accent-emerald)', textDecoration: 'none', fontWeight: 600 }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: 'var(--brand)', textDecoration: 'none', fontWeight: 600 }}
         >
-          <Download size={14} /> Download Sample CSV Template
+          <Download size={14} /> Download sample CSV template
         </a>
       </div>
     </div>
