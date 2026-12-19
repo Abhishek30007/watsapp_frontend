@@ -172,11 +172,12 @@ export default function HistoryLogs({ addToast }) {
             <tbody>
               {logs.map(log => {
                 const isRetrying = retrying === log._id;
+                const displayMsgId = log.twilioSid || log.providerMessageId;
                 const isUnknownOutcome = log.status === 'Pending' && log.deliveryStatus === 'unknown';
                 const isDispatching = log.status === 'Pending' && log.deliveryStatus === 'dispatching';
                 const canRetry =
                   log.status === 'Failed' ||
-                  (log.status === 'Pending' && !log.twilioSid && !isUnknownOutcome && !isDispatching);
+                  (log.status === 'Pending' && !displayMsgId && !isUnknownOutcome && !isDispatching);
                 const badgeLabel = isUnknownOutcome
                   ? 'Unknown'
                   : isDispatching
@@ -188,8 +189,8 @@ export default function HistoryLogs({ addToast }) {
                       <span
                         className={`badge ${STATUS_BADGE[log.status] || 'badge-amber'}`}
                         title={
-                          log.twilioSid
-                            ? `SID: ${log.twilioSid} (${log.deliveryStatus || log.status})`
+                          displayMsgId
+                            ? `ID: ${displayMsgId} (${log.deliveryStatus || log.status})`
                             : log.deliveryStatus
                             ? `Delivery status: ${log.deliveryStatus}`
                             : undefined
@@ -212,9 +213,9 @@ export default function HistoryLogs({ addToast }) {
                     </td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{log.recipient}</div>
-                      {log.twilioSid && (
+                      {displayMsgId && (
                         <div className="mono" style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                          {log.twilioSid}
+                          {displayMsgId}
                         </div>
                       )}
                     </td>
@@ -241,7 +242,7 @@ export default function HistoryLogs({ addToast }) {
                           {isRetrying ? 'Retrying...' : 'Retry'}
                         </button>
                       )}
-                      {!canRetry && log.status === 'Pending' && log.twilioSid && (
+                      {!canRetry && log.status === 'Pending' && displayMsgId && (
                         <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
                           Awaiting status
                         </span>
