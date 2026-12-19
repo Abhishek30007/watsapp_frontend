@@ -76,7 +76,8 @@ export default function HistoryLogs({ addToast }) {
     setSyncing(true);
     try {
       const res = await axios.post(`${API_BASE}/whatsapp/sync-statuses`);
-      addToast(`Checked ${res.data.checked} logs (${res.data.updated} updated).`, 'success');
+      const discoveredNote = res.data.discovered > 0 ? `, ${res.data.discovered} discovered` : '';
+      addToast(`Checked ${res.data.checked} logs (${res.data.updated} updated${discoveredNote}).`, 'success');
       fetchLogs();
     } catch (err) {
       addToast(`Sync failed: ${err.response?.data?.message || err.message}`, 'error');
@@ -171,17 +172,40 @@ export default function HistoryLogs({ addToast }) {
             <tbody>
               {logs.map(log => {
                 const isRetrying = retrying === log._id;
+                const isUnknownOutcome = log.status === 'Pending' && log.deliveryStatus === 'unknown';
+                const isDispatching = log.status === 'Pending' && log.deliveryStatus === 'dispatching';
+                const canRetry =
+                  log.status === 'Failed' ||
+                  (log.status === 'Pending' && !log.twilioSid && !isUnknownOutcome && !isDispatching);
+                const badgeLabel = isUnknownOutcome
+                  ? 'Unknown'
+                  : isDispatching
+                  ? 'Dispatching'
+                  : log.status;
                 return (
                   <tr key={log._id}>
                     <td>
                       <span
                         className={`badge ${STATUS_BADGE[log.status] || 'badge-amber'}`}
-                        title={log.twilioSid ? `SID: ${log.twilioSid}` : undefined}
+                        title={
+                          log.twilioSid
+                            ? `SID: ${log.twilioSid} (${log.deliveryStatus || log.status})`
+                            : log.deliveryStatus
+                            ? `Delivery status: ${log.deliveryStatus}`
+                            : undefined
+                        }
                       >
-                        {log.status}
+                        {badgeLabel}
                       </span>
-                      {log.status === 'Failed' && log.errorDetails && (
-                        <div style={{ fontSize: '0.72rem', color: 'var(--danger)', marginTop: '4px', maxWidth: '180px' }}>
+                      {(log.status === 'Failed' || isUnknownOutcome) && log.errorDetails && (
+                        <div
+                          style={{
+                            fontSize: '0.72rem',
+                            color: isUnknownOutcome ? 'var(--text-muted)' : 'var(--danger)',
+                            marginTop: '4px',
+                            maxWidth: '200px',
+                          }}
+                        >
                           {log.errorDetails}
                         </div>
                       )}
@@ -206,7 +230,7 @@ export default function HistoryLogs({ addToast }) {
                       {formatDate(log.timestamp)}
                     </td>
                     <td style={{ textAlign: 'right' }}>
-                      {(log.status === 'Failed' || log.status === 'Pending') && (
+                      {canRetry && (
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
@@ -216,6 +240,16 @@ export default function HistoryLogs({ addToast }) {
                           <RotateCcw size={12} className={isRetrying ? 'spinner' : ''} />
                           {isRetrying ? 'Retrying...' : 'Retry'}
                         </button>
+                      )}
+                      {!canRetry && log.status === 'Pending' && log.twilioSid && (
+                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                          Awaiting status
+                        </span>
+                      )}
+                      {!canRetry && isUnknownOutcome && (
+                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                          Sync to check
+                        </span>
                       )}
                     </td>
                   </tr>

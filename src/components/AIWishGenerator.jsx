@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { Copy, Check, Loader2, PenLine, ExternalLink } from 'lucide-react';
+import { Copy, Check, Loader2, PenLine, ExternalLink, RefreshCw } from 'lucide-react';
 import { API_BASE } from '../config';
 
 const RELATIONSHIPS = ['Best Friend', 'Parent', 'Sibling', 'Partner', 'Colleague', 'Professional', 'Mentor', 'Child'];
 const EVENT_TYPES   = ['Birthday', 'Anniversary', 'Graduation', 'Wedding', 'Promotion', 'Farewell', 'New Year', 'Festival'];
 const TONES         = ['Emotional', 'Funny', 'Professional', 'Short'];
+const LANGUAGES     = ['English', 'Hindi', 'Spanish', 'French', 'German', 'Portuguese', 'Bengali', 'Tamil'];
 
 export default function AIWishGenerator({ addToast }) {
-  const [form, setForm]                   = useState({ name: '', eventType: 'Birthday', relationship: 'Best Friend', tone: 'Emotional' });
+  const [form, setForm]                   = useState({ name: '', eventType: 'Birthday', relationship: 'Best Friend', tone: 'Emotional', language: 'English' });
   const [wish, setWish]                   = useState('');
+  const [meta, setMeta]                   = useState(null);
   const [displayedWish, setDisplayedWish] = useState('');
   const [loading, setLoading]             = useState(false);
   const [copied, setCopied]               = useState(false);
@@ -34,7 +36,7 @@ export default function AIWishGenerator({ addToast }) {
     setError('');
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (bypassCache = false) => {
     if (!form.name.trim()) {
       setError('Please enter the recipient name.');
       return;
@@ -42,11 +44,25 @@ export default function AIWishGenerator({ addToast }) {
     setLoading(true);
     setError('');
     setWish('');
+    setMeta(null);
 
     try {
-      const res = await axios.post(`${API_BASE}/ai/generate-wish`, form);
+      const res = await axios.post(`${API_BASE}/ai/generate-wish`, {
+        ...form,
+        bypassCache,
+      });
       setWish(res.data.wish);
-      addToast(`Message drafted for ${form.name}.`, 'success');
+      setMeta({
+        cached: res.data.cached,
+        latencyMs: res.data.latencyMs,
+        language: res.data.language || form.language,
+      });
+      addToast(
+        res.data.cached
+          ? `Served ${form.language} wish from Redis cache (${res.data.latencyMs}ms).`
+          : `Message drafted for ${form.name} in ${form.language}.`,
+        'success'
+      );
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to generate wish. Check GEMINI_API_KEY.';
       setError(msg);
@@ -74,7 +90,7 @@ export default function AIWishGenerator({ addToast }) {
         <span className="badge badge-neutral">Gemini 2.5 Flash</span>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem', marginBottom: '1rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.85rem', marginBottom: '1rem' }}>
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">Recipient Name</label>
           <input
@@ -93,6 +109,16 @@ export default function AIWishGenerator({ addToast }) {
             onChange={e => handleChange('eventType', e.target.value)}
           >
             {EVENT_TYPES.map(e => <option key={e}>{e}</option>)}
+          </select>
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">Language</label>
+          <select
+            className="form-control"
+            value={form.language}
+            onChange={e => handleChange('language', e.target.value)}
+          >
+            {LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
           </select>
         </div>
       </div>
@@ -144,10 +170,24 @@ export default function AIWishGenerator({ addToast }) {
         </div>
       )}
 
-      <button onClick={handleGenerate} disabled={loading} className="btn btn-primary btn-block">
-        {loading ? <Loader2 size={15} className="spinner" /> : <PenLine size={15} />}
-        {loading ? 'Writing message...' : 'Draft Wish'}
-      </button>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <button onClick={() => handleGenerate(false)} disabled={loading} className="btn btn-primary btn-block">
+          {loading ? <Loader2 size={15} className="spinner" /> : <PenLine size={15} />}
+          {loading ? 'Writing message...' : 'Draft Wish'}
+        </button>
+        {wish && (
+          <button
+            type="button"
+            onClick={() => handleGenerate(true)}
+            disabled={loading}
+            className="btn btn-secondary"
+            title="Bypass Redis cache and generate a fresh Gemini variation"
+            style={{ whiteSpace: 'nowrap' }}
+          >
+            <RefreshCw size={14} /> New Variation
+          </button>
+        )}
+      </div>
 
       {displayedWish && (
         <div style={{
@@ -157,10 +197,17 @@ export default function AIWishGenerator({ addToast }) {
           borderRadius: 'var(--radius-md)',
           padding: '1.1rem',
         }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
-            <span className="badge badge-neutral">
-              {form.tone} · {form.eventType} · {form.relationship}
-            </span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <span className="badge badge-neutral">
+                {meta?.language || form.language} · {form.tone} · {form.eventType}
+              </span>
+              {meta && (
+                <span className={`badge ${meta.cached ? 'badge-green' : 'badge-blue'}`}>
+                  {meta.cached ? `Redis Cache Hit · ${meta.latencyMs}ms` : `Gemini Live · ${meta.latencyMs}ms`}
+                </span>
+              )}
+            </div>
             <button type="button" className="btn btn-secondary btn-sm" onClick={handleCopy}>
               {copied ? <Check size={13} /> : <Copy size={13} />}
               {copied ? 'Copied' : 'Copy'}

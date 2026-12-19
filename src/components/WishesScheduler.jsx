@@ -10,6 +10,7 @@ import { API_BASE } from '../config';
 const CATEGORIES = ['Birthday', 'Anniversary', 'Graduation', 'Wedding', 'Promotion', 'Farewell', 'New Year', 'Festival'];
 const RELATIONSHIPS = ['Best Friend', 'Parent', 'Sibling', 'Partner', 'Colleague', 'Professional', 'Mentor', 'Child'];
 const TONES = ['Emotional', 'Funny', 'Professional', 'Short'];
+const LANGUAGES = ['English', 'Hindi', 'Spanish', 'French', 'German', 'Portuguese', 'Bengali', 'Tamil'];
 const STEP_LABELS = ['Contact', 'Message', 'Schedule', 'Confirm'];
 
 export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDelete, addToast }) {
@@ -22,6 +23,7 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
 
   const [relationship, setRelationship] = useState('Best Friend');
   const [tone, setTone] = useState('Emotional');
+  const [language, setLanguage] = useState('English');
   const [generating, setGenerating] = useState(false);
   const [generatedMessage, setGeneratedMessage] = useState('');
 
@@ -36,6 +38,7 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
     setCategory('Birthday');
     setRelationship('Best Friend');
     setTone('Emotional');
+    setLanguage('English');
     setGeneratedMessage('');
     setScheduledDate('');
     setScheduledTime('09:00');
@@ -47,6 +50,7 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
     setContactName(wish.contactName);
     setPhoneNumber(wish.phoneNumber);
     setCategory(wish.category || 'Birthday');
+    setLanguage(wish.language || 'English');
     setGeneratedMessage(wish.generatedMessage);
 
     if (wish.scheduledDate) {
@@ -82,9 +86,15 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
         eventType: category,
         relationship,
         tone,
+        language,
       });
       setGeneratedMessage(res.data.wish);
-      addToast('Draft message generated.', 'success');
+      addToast(
+        res.data.cached
+          ? `Draft loaded from Redis cache in ${res.data.latencyMs}ms (${language}).`
+          : `Draft message generated in ${language}.`,
+        'success'
+      );
     } catch {
       addToast('Could not generate draft. Check your Gemini API key.', 'error');
     } finally {
@@ -135,6 +145,7 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
       scheduledDate: new Date(scheduledDate),
       scheduledTime,
       generatedMessage,
+      language,
       channels: { whatsapp: true },
       status: 'PENDING',
     };
@@ -247,7 +258,7 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
 
           {step === 2 && (
             <div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.85rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem', marginBottom: '0.85rem' }}>
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label">Relationship</label>
                   <select className="form-control" value={relationship} onChange={e => setRelationship(e.target.value)}>
@@ -258,6 +269,12 @@ export default function WishesScheduler({ wishes, loading, onAddOrUpdate, onDele
                   <label className="form-label">Tone</label>
                   <select className="form-control" value={tone} onChange={e => setTone(e.target.value)}>
                     {TONES.map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Language</label>
+                  <select className="form-control" value={language} onChange={e => setLanguage(e.target.value)}>
+                    {LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
                   </select>
                 </div>
               </div>
