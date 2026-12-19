@@ -183,6 +183,12 @@ body {
   color: var(--brand);
 }
 
+.status-pill.degraded {
+  background: var(--warning-tint);
+  border-color: var(--warning-border);
+  color: var(--warning);
+}
+
 .status-pill.offline {
   background: var(--danger-tint);
   border-color: var(--danger-border);

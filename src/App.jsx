@@ -123,9 +123,26 @@ export default function App() {
             ))}
           </nav>
 
-          <div className={`status-pill ${health.online ? 'online' : 'offline'}`}>
+          <div
+            className={`status-pill ${
+              !health.online ? 'offline' : health.redis === 'connected' ? 'online' : 'degraded'
+            }`}
+            title={
+              !health.online
+                ? 'Backend API is unreachable'
+                : health.redis === 'connected'
+                ? 'Backend API and Redis/BullMQ queue are online'
+                : 'Backend API is online, but Redis is offline (scheduled jobs paused)'
+            }
+          >
             <span className="status-dot" />
-            <span>{health.online ? 'API & Queue Ready' : 'Backend Offline'}</span>
+            <span>
+              {!health.online
+                ? 'Backend Offline'
+                : health.redis === 'connected'
+                ? 'API & Queue Ready'
+                : 'API Ready · Redis Offline'}
+            </span>
           </div>
         </div>
       </header>
