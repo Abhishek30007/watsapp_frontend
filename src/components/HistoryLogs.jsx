@@ -11,14 +11,34 @@ const STATUS_BADGE = {
   Pending:   'badge-amber',
 };
 
+const FILTER_STATUSES = ['All', 'Sent', 'Delivered', 'Read', 'Failed', 'Pending'];
+const EMPTY_COUNTS = { All: 0, Sent: 0, Delivered: 0, Read: 0, Failed: 0, Pending: 0 };
+
 export default function HistoryLogs({ addToast }) {
   const [logs, setLogs]         = useState([]);
   const [total, setTotal]       = useState(0);
+  const [counts, setCounts]     = useState(EMPTY_COUNTS);
   const [loading, setLoading]   = useState(true);
   const [filter, setFilter]     = useState('All');
   const [retrying, setRetrying] = useState(null);
   const [clearing, setClearing] = useState(false);
   const [syncing, setSyncing]   = useState(false);
+
+  const fetchCounts = useCallback(async () => {
+    try {
+      const results = await Promise.all(
+        FILTER_STATUSES.map(async (s) => {
+          const params = new URLSearchParams({ limit: 1 });
+          if (s !== 'All') params.set('status', s);
+          const res = await axios.get(`${API_BASE}/logs?${params}`);
+          return [s, res.data.total ?? 0];
+        })
+      );
+      setCounts(Object.fromEntries(results));
+    } catch {
+      // Keep previous counts if summary fetch fails
+    }
+  }, []);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -35,21 +55,30 @@ export default function HistoryLogs({ addToast }) {
     }
   }, [filter, addToast]);
 
+  const refreshAll = useCallback(() => {
+    fetchLogs();
+    fetchCounts();
+  }, [fetchLogs, fetchCounts]);
+
   useEffect(() => {
     fetchLogs();
   }, [fetchLogs]);
 
   useEffect(() => {
-    const id = setInterval(fetchLogs, 30000);
+    fetchCounts();
+  }, [fetchCounts]);
+
+  useEffect(() => {
+    const id = setInterval(refreshAll, 30000);
     return () => clearInterval(id);
-  }, [fetchLogs]);
+  }, [refreshAll]);
 
   const handleRetry = async (log) => {
     setRetrying(log._id);
     try {
       const res = await axios.post(`${API_BASE}/logs/${log._id}/retry`);
       addToast(res.data.message, res.data.success ? 'success' : 'error');
-      fetchLogs();
+      refreshAll();
     } catch (err) {
       addToast(`Retry failed: ${err.response?.data?.message || err.message}`, 'error');
     } finally {
@@ -64,6 +93,7 @@ export default function HistoryLogs({ addToast }) {
       await axios.delete(`${API_BASE}/logs`);
       setLogs([]);
       setTotal(0);
+      setCounts(EMPTY_COUNTS);
       addToast('All delivery logs cleared.', 'success');
     } catch {
       addToast('Failed to clear logs.', 'error');
@@ -78,7 +108,7 @@ export default function HistoryLogs({ addToast }) {
       const res = await axios.post(`${API_BASE}/whatsapp/sync-statuses`);
       const discoveredNote = res.data.discovered > 0 ? `, ${res.data.discovered} discovered` : '';
       addToast(`Checked ${res.data.checked} logs (${res.data.updated} updated${discoveredNote}).`, 'success');
-      fetchLogs();
+      refreshAll();
     } catch (err) {
       addToast(`Sync failed: ${err.response?.data?.message || err.message}`, 'error');
     } finally {
@@ -95,21 +125,14 @@ export default function HistoryLogs({ addToast }) {
       minute: '2-digit',
     });
 
-  const counts = {
-    All: total,
-    Sent: logs.filter(l => l.status === 'Sent').length,
-    Delivered: logs.filter(l => l.status === 'Delivered').length,
-    Read: logs.filter(l => l.status === 'Read').length,
-    Failed: logs.filter(l => l.status === 'Failed').length,
-    Pending: logs.filter(l => l.status === 'Pending').length,
-  };
-
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <h2 className="page-title">Delivery Log</h2>
-          <p className="page-subtitle">{total} recorded dispatches · refreshes every 30s</p>
+          <p className="page-subtitle">
+            {filter === 'All' ? counts.All : `${total} of ${counts.All}`} recorded dispatches · refreshes every 30s
+          </p>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -117,7 +140,7 @@ export default function HistoryLogs({ addToast }) {
             <RefreshCw size={13} className={syncing ? 'spinner' : ''} />
             {syncing ? 'Syncing...' : 'Sync Twilio Status'}
           </button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={fetchLogs} title="Refresh">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={refreshAll} title="Refresh">
             <RefreshCw size={13} />
           </button>
           <button
@@ -133,7 +156,7 @@ export default function HistoryLogs({ addToast }) {
 
       {/* Filter Pills */}
       <div style={{ display: 'flex', gap: '6px', marginBottom: '1rem', flexWrap: 'wrap' }}>
-        {['All', 'Sent', 'Delivered', 'Read', 'Failed', 'Pending'].map(s => (
+        {FILTER_STATUSES.map(s => (
           <button
             key={s}
             type="button"
